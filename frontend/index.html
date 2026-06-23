@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Maglev Energy Prediction — IDP Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2234;
+    --border: rgba(99,179,237,0.15);
+    --border-bright: rgba(99,179,237,0.4);
+    --accent: #3b82f6;
+    --accent2: #06b6d4;
+    --accent3: #8b5cf6;
+    --success: #10b981;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --text: #e2e8f0;
+    --text2: #94a3b8;
+    --text3: #475569;
+    --mono: 'Space Mono', monospace;
+    --sans: 'DM Sans', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid scan lines atmosphere */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 39px, rgba(99,179,237,0.03) 39px, rgba(99,179,237,0.03) 40px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .layout { position: relative; z-index: 1; display: grid; grid-template-columns: 280px 1fr; min-height: 100vh; }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 0;
+    display: flex; flex-direction: column;
+    position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  }
+  .sidebar-header {
+    padding: 20px 20px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    color: var(--accent2);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .logo-title { font-size: 16px; font-weight: 600; color: var(--text); line-height: 1.3; }
+  .logo-sub { font-size: 12px; color: var(--text2); margin-top: 3px; }
+
+  .sidebar-section { padding: 16px 20px 0; }
+  .sidebar-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .sidebar-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+  .corridor-btn {
+    display: block; width: 100%;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    color: var(--text2);
+    font-family: var(--sans);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    margin-bottom: 6px;
+    transition: all 0.15s;
+  }
+  .corridor-btn:hover { border-color: var(--accent); color: var(--text); background: rgba(59,130,246,0.08); }
+  .corridor-btn.active { border-color: var(--accent); color: var(--text); background: rgba(59,130,246,0.12); }
+  .corridor-btn .c-name { font-weight: 500; display: block; }
+  .corridor-btn .c-meta { font-size: 11px; color: var(--text3); margin-top: 2px; }
+  .corridor-btn.active .c-meta { color: var(--accent2); }
+
+  /* slider controls */
+  .ctrl-row { margin-bottom: 14px; }
+  .ctrl-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .ctrl-label { font-size: 12px; color: var(--text2); }
+  .ctrl-val {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--accent2);
+    background: rgba(6,182,212,0.1);
+    padding: 2px 8px;
+    border-radius: 4px;
+    min-width: 60px;
+    text-align: center;
+  }
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 4px;
+    background: var(--surface2);
+    border-radius: 2px;
+    outline: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    border: 2px solid var(--bg);
+  }
+  select {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    outline: none;
+    cursor: pointer;
+  }
+  select:focus { border-color: var(--accent); }
+
+  .run-btn {
+    width: calc(100% - 40px);
+    margin: 16px 20px;
+    padding: 12px;
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    color: #fff;
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    letter-spacing: 0.02em;
+    transition: all 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+  .run-btn:hover { background: #2563eb; transform: translateY(-1px); }
+  .run-btn:active { transform: translateY(0); }
+  .run-btn.loading { background: var(--text3); cursor: wait; }
+
+  /* ── MAIN CONTENT ── */
+  .main { padding: 24px; overflow-y: auto; }
+
+  .main-header {
+    display: flex; justify-content: space-between; align-items: flex-start;
+    margin-bottom: 24px;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--success);
+    box-shadow: 0 0 8px var(--success);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+  .api-status { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text2); }
+
+  /* metrics row */
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .metric-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  .metric-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    opacity: 0.6;
+  }
+  .metric-card.green::before { background: linear-gradient(90deg, var(--success), #34d399); }
+  .metric-card.amber::before { background: linear-gradient(90deg, var(--warn), #fbbf24); }
+  .metric-card.purple::before { background: linear-gradient(90deg, var(--accent3), #a78bfa); }
+  .m-label { font-size: 11px; color: var(--text3); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 8px; }
+  .m-value { font-family: var(--mono); font-size: 26px; color: var(--text); line-height: 1; }
+  .m-unit { font-size: 12px; color: var(--text2); margin-top: 4px; }
+
+  /* charts grid */
+  .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .chart-card.wide { grid-column: 1 / -1; }
+  .card-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+  }
+
+  /* breakdown table */
+  .breakdown-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .breakdown-table tr { border-bottom: 1px solid var(--border); }
+  .breakdown-table tr:last-child { border-bottom: none; }
+  .breakdown-table td { padding: 8px 0; color: var(--text2); }
+  .breakdown-table td:first-child { color: var(--text); font-weight: 500; }
+  .breakdown-table td:last-child { text-align: right; font-family: var(--mono); color: var(--accent2); }
+  .bar-bg { background: var(--surface2); height: 4px; border-radius: 2px; margin-top: 4px; }
+  .bar-fg { height: 4px; border-radius: 2px; background: var(--accent); transition: width 0.5s ease; }
+  .bar-fg.neg { background: var(--success); }
+
+  /* chat panel */
+  .chat-section { grid-column: 1 / -1; }
+  .chat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .chat-messages {
+    height: 240px;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .chat-messages::-webkit-scrollbar { width: 4px; }
+  .chat-messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .msg { max-width: 85%; }
+  .msg.user { align-self: flex-end; }
+  .msg.assistant { align-self: flex-start; }
+  .msg-bubble {
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  .msg.user .msg-bubble { background: rgba(59,130,246,0.2); border: 1px solid rgba(59,130,246,0.3); color: var(--text); }
+  .msg.assistant .msg-bubble { background: var(--surface2); border: 1px solid var(--border); color: var(--text); }
+  .msg-label { font-size: 10px; color: var(--text3); margin-bottom: 4px; letter-spacing: 0.06em; }
+  .chat-input-row {
+    display: flex; gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
+    background: var(--surface2);
+  }
+  .chat-input {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .chat-input:focus { border-color: var(--accent); }
+  .chat-send {
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    color: #fff;
+    font-family: var(--mono);
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.15s;
+    white-space: nowrap;
+  }
+  .chat-send:hover { background: #2563eb; }
+  .chat-send:disabled { background: var(--text3); cursor: wait; }
+
+  .typing { display: flex; align-items: center; gap: 4px; padding: 8px 0; }
+  .typing span { width: 6px; height: 6px; background: var(--text3); border-radius: 50%; animation: bounce 1.2s infinite; }
+  .typing span:nth-child(2) { animation-delay: 0.2s; }
+  .typing span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-6px)} }
+
+  /* parameter badge row */
+  .param-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+  .badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    color: var(--text2);
+    background: var(--surface2);
+  }
+  .badge.active { border-color: var(--accent2); color: var(--accent2); background: rgba(6,182,212,0.08); }
+
+  /* no-data state */
+  .no-data {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    height: 200px;
+    color: var(--text3);
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    gap: 10px;
+  }
+  .no-data-icon { font-size: 32px; opacity: 0.3; }
+
+  .highlight { color: var(--accent2); font-weight: 500; }
+  .error-msg { color: var(--danger); font-size: 12px; padding: 8px 0; font-family: var(--mono); }
+</style>
+</head>
+<body>
+
+<div class="layout">
+
+  <!-- ── SIDEBAR ─────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="logo">IDP · Physics Engine v1.0</div>
+      <div class="logo-title">Maglev Energy<br>Prediction System</div>
+      <div class="logo-sub">Indian HSR Corridor Analysis</div>
+    </div>
+
+    <div class="sidebar-section" style="padding-top:16px">
+      <div class="sidebar-label">Corridor</div>
+      <button class="corridor-btn active" data-key="delhi_mumbai">
+        <span class="c-name">Delhi → Mumbai</span>
+        <span class="c-meta">~1,400 km · NH-48</span>
+      </button>
+      <button class="corridor-btn" data-key="bangalore_chennai">
+        <span class="c-name">Bangalore → Chennai</span>
+        <span class="c-meta">~346 km · NH-44 · Eastern Ghats</span>
+      </button>
+      <button class="corridor-btn" data-key="delhi_kolkata">
+        <span class="c-name">Delhi → Kolkata</span>
+        <span class="c-meta">~1,500 km · NH-19 · Gangetic</span>
+      </button>
+      <button class="corridor-btn" data-key="mumbai_ahmedabad">
+        <span class="c-name">Mumbai → Ahmedabad</span>
+        <span class="c-meta">~534 km · MAHSR approved</span>
+      </button>
+    </div>
+
+    <div class="sidebar-section" style="padding-top:20px; padding-bottom:8px; flex:1">
+      <div class="sidebar-label">Parameters</div>
+
+      <div class="ctrl-row">
+        <div class="ctrl-top">
+          <span class="ctrl-label">Cruise speed</span>
+          <span class="ctrl-val" id="v-val">500 km/h</span>
+        </div>
+        <input type="range" id="sl-speed" min="300" max="600" step="10" value="500">
+      </div>
+
+      <div class="ctrl-row">
+        <div class="ctrl-top">
+          <span class="ctrl-label">Intermediate stops</span>
+          <span class="ctrl-val" id="stops-val">3</span>
+        </div>
+        <input type="range" id="sl-stops" min="0" max="8" step="1" value="3">
+      </div>
+
+      <div class="ctrl-row">
+        <div class="ctrl-top">
+          <span class="ctrl-label">Headwind speed</span>
+          <span class="ctrl-val" id="wind-val">0 m/s</span>
+        </div>
+        <input type="range" id="sl-wind" min="-15" max="25" step="1" value="0">
+      </div>
+
+      <div class="ctrl-row">
+        <div class="ctrl-top">
+          <span class="ctrl-label">Seat occupancy</span>
+          <span class="ctrl-val" id="occ-val">70%</span>
+        </div>
+        <input type="range" id="sl-occ" min="20" max="100" step="5" value="70">
+      </div>
+
+      <div class="ctrl-row">
+        <div class="ctrl-top"><span class="ctrl-label">Season</span></div>
+        <select id="sel-season">
+          <option value="summer">Summer (38–44°C)</option>
+          <option value="monsoon" selected>Monsoon (28–34°C)</option>
+          <option value="winter">Winter (10–20°C)</option>
+        </select>
+      </div>
+
+      <div class="ctrl-row">
+        <div class="ctrl-top"><span class="ctrl-label">System type</span></div>
+        <select id="sel-system">
+          <option value="EDS">EDS — Superconducting (k=1e-5)</option>
+          <option value="EMS">EMS — Transrapid-style (k=2e-6)</option>
+        </select>
+      </div>
+    </div>
+
+    <button class="run-btn" id="run-btn" onclick="runSimulation()">
+      ⟶ Run Physics Model
+    </button>
+  </aside>
+
+  <!-- ── MAIN ─────────────────────────────────────── -->
+  <main class="main">
+    <div class="main-header">
+      <div>
+        <h1 style="font-size:20px;font-weight:600;margin-bottom:4px">Energy Demand Analysis</h1>
+        <p style="font-size:13px;color:var(--text2)" id="subtitle">Select a corridor and run the physics model</p>
+      </div>
+      <div class="api-status">
+        <div class="status-dot" id="status-dot"></div>
+        <span id="api-status-text">API: localhost:8000</span>
+      </div>
+    </div>
+
+    <!-- param badges -->
+    <div class="param-badges" id="param-badges">
+      <span class="badge">500 km/h</span>
+      <span class="badge">3 stops</span>
+      <span class="badge">0 m/s wind</span>
+      <span class="badge">70% occupancy</span>
+      <span class="badge">monsoon</span>
+      <span class="badge">EDS</span>
+    </div>
+
+    <!-- metrics -->
+    <div class="metrics">
+      <div class="metric-card">
+        <div class="m-label">Total energy</div>
+        <div class="m-value" id="m-total">—</div>
+        <div class="m-unit">kWh</div>
+      </div>
+      <div class="metric-card amber">
+        <div class="m-label">Specific energy</div>
+        <div class="m-value" id="m-specific">—</div>
+        <div class="m-unit">kWh / km</div>
+      </div>
+      <div class="metric-card green">
+        <div class="m-label">Regen recovered</div>
+        <div class="m-value" id="m-regen">—</div>
+        <div class="m-unit">kWh</div>
+      </div>
+      <div class="metric-card purple">
+        <div class="m-label">Distance</div>
+        <div class="m-value" id="m-dist">—</div>
+        <div class="m-unit">km (ORS route)</div>
+      </div>
+    </div>
+
+    <!-- charts -->
+    <div class="charts-grid">
+
+      <div class="chart-card">
+        <div class="card-title">Energy component breakdown</div>
+        <div id="breakdown-body">
+          <div class="no-data"><div class="no-data-icon">⚡</div>run model to populate</div>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="card-title">Component share (kWh)</div>
+        <div style="position:relative;height:200px">
+          <canvas id="donut-chart" role="img" aria-label="Donut chart of energy component share"></canvas>
+        </div>
+      </div>
+
+      <div class="chart-card wide">
+        <div class="card-title">Sensitivity: speed vs energy/km</div>
+        <div style="position:relative;height:180px">
+          <canvas id="speed-chart" role="img" aria-label="Line chart of energy per km vs cruise speed"></canvas>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- chat -->
+    <div class="chart-card chat-section">
+      <div style="padding:16px 16px 0;display:flex;align-items:center;gap:10px;margin-bottom:0">
+        <div class="card-title" style="margin-bottom:0">AI Physics Assistant</div>
+        <div style="font-size:11px;color:var(--text3);margin-left:auto">powered by Claude</div>
+      </div>
+      <div class="chat-messages" id="chat-messages">
+        <div class="msg assistant">
+          <div class="msg-label">ASSISTANT</div>
+          <div class="msg-bubble">Hi! I'm your maglev physics assistant. Run the model first, then ask me questions — I'll have full context of your current simulation state. Try: <span class="highlight">"Why is eddy drag so dominant?"</span> or <span class="highlight">"How does 500 km/h compare to Shinkansen?"</span></div>
+        </div>
+      </div>
+      <div class="chat-input-row">
+        <input class="chat-input" id="chat-input" type="text"
+          placeholder="Ask about the physics, parameters, or results…"
+          onkeydown="if(event.key==='Enter')sendChat()">
+        <button class="chat-send" id="chat-send" onclick="sendChat()">SEND →</button>
+      </div>
+    </div>
+
+    <div style="height:24px"></div>
+  </main>
+</div>
+
+<script>
+// ── STATE ────────────────────────────────────────────────────
+const API_BASE = 'http://localhost:8000';
+let currentResult = null;
+let currentCorridor = 'delhi_mumbai';
+let donutChart = null;
+let speedChart = null;
+
+const CORRIDOR_META = {
+  delhi_mumbai:       { name: 'Delhi → Mumbai',       km: 1400 },
+  bangalore_chennai:  { name: 'Bangalore → Chennai',  km: 346  },
+  delhi_kolkata:      { name: 'Delhi → Kolkata',      km: 1500 },
+  mumbai_ahmedabad:   { name: 'Mumbai → Ahmedabad',   km: 534  },
+};
+
+const SEASON_TEMP = { summer: 42, monsoon: 30, winter: 15 };
+const K_EDDY = { EDS: 1e-5, EMS: 2e-6 };
+
+// ── SLIDER BINDINGS ──────────────────────────────────────────
+function bindSlider(id, valId, fmt) {
+  const el = document.getElementById(id);
+  const out = document.getElementById(valId);
+  el.addEventListener('input', () => { out.textContent = fmt(el.value); updateBadges(); });
+}
+bindSlider('sl-speed',  'v-val',    v => v + ' km/h');
+bindSlider('sl-stops',  'stops-val',v => v);
+bindSlider('sl-wind',   'wind-val', v => (v >= 0 ? '+' : '') + v + ' m/s');
+bindSlider('sl-occ',    'occ-val',  v => v + '%');
+
+document.getElementById('sel-season').addEventListener('change', updateBadges);
+document.getElementById('sel-system').addEventListener('change', updateBadges);
+
+// Corridor buttons
+document.querySelectorAll('.corridor-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.corridor-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentCorridor = btn.dataset.key;
+    updateBadges();
+  });
+});
+
+function updateBadges() {
+  const speed = document.getElementById('sl-speed').value;
+  const stops = document.getElementById('sl-stops').value;
+  const wind  = document.getElementById('sl-wind').value;
+  const occ   = document.getElementById('sl-occ').value;
+  const season = document.getElementById('sel-season').value;
+  const system = document.getElementById('sel-system').value;
+  const badges = [
+    speed + ' km/h', stops + ' stops',
+    (wind >= 0 ? '+' : '') + wind + ' m/s wind',
+    occ + '% occupancy', season, system
+  ];
+  const el = document.getElementById('param-badges');
+  el.innerHTML = badges.map(b => `<span class="badge active">${b}</span>`).join('');
+}
+updateBadges();
+
+// ── CHECK API ────────────────────────────────────────────────
+async function checkAPI() {
+  try {
+    const r = await fetch(API_BASE + '/', { signal: AbortSignal.timeout(3000) });
+    if (r.ok) {
+      document.getElementById('status-dot').style.background = 'var(--success)';
+      document.getElementById('api-status-text').textContent = 'API: connected';
+    } else { throw new Error(); }
+  } catch {
+    document.getElementById('status-dot').style.background = 'var(--danger)';
+    document.getElementById('api-status-text').textContent = 'API: offline (using local calc)';
+  }
+}
+checkAPI();
+
+// ── LOCAL PHYSICS CALC (fallback if API offline) ─────────────
+function localPhysics(distKm, speedKmh, stops, windMps, occFrac, season, system) {
+  const v = speedKmh / 3.6;
+  const tempC = SEASON_TEMP[season];
+  // barometric + ideal gas
+  const p = 101325 * Math.exp(-9.80665 * 0.028964 * 300 / (8.31447 * (tempC + 273.15)));
+  const rho = p / (287.05 * (tempC + 273.15));
+  const m = 450000 + (68 * 10 * occFrac * 70);  // base + passengers
+  const Cd = 0.09, A = 11.2, eta = 0.88, regen = 0.65;
+  const k_eddy = K_EDDY[system];
+
+  const F_aero = 0.5 * rho * Cd * A * (v + windMps) ** 2;
+  const F_eddy = k_eddy * m * v * v;
+  const P_prop = (F_aero + F_eddy) * v / eta;
+  const P_base = 35000 * 10 + 45000;
+  const P_total = P_prop + P_base;
+  const kWhKm = P_total / v / 3600 * 1000;
+
+  const d = distKm * 1000;
+  const cruise_kWh = kWhKm * distKm;
+
+  const ke_accel = 0.5 * m * v * v / eta;
+  const ke_regen = regen * 0.5 * m * v * v;
+  const stopsCost = (stops + 1) * (ke_accel - ke_regen) / 3.6e6;
+
+  const dwell = stops * (P_base + 200000) * 180 / 3.6e6;
+  const total = cruise_kWh + stopsCost + dwell;
+  const regen_kWh = (stops + 1) * ke_regen / 3.6e6;
+
+  return {
+    total_kWh: total,
+    kWh_per_km: total / distKm,
+    distance_km: distKm,
+    regen: regen_kWh,
+    breakdown_kWh: {
+      acceleration_ke: stopsCost,
+      aero_drag: (F_aero * d / eta) / 3.6e6,
+      eddy_drag: (F_eddy * d / eta) / 3.6e6,
+      hotel_base: (P_base * d / v) / 3.6e6,
+      grade: 0,
+      regen_total: -regen_kWh,
+    }
+  };
+}
+
+// ── RUN SIMULATION ───────────────────────────────────────────
+async function runSimulation() {
+  const btn = document.getElementById('run-btn');
+  btn.textContent = 'Computing…';
+  btn.classList.add('loading');
+
+  const speedKmh = +document.getElementById('sl-speed').value;
+  const stops    = +document.getElementById('sl-stops').value;
+  const wind     = +document.getElementById('sl-wind').value;
+  const occ      = +document.getElementById('sl-occ').value / 100;
+  const season   = document.getElementById('sel-season').value;
+  const system   = document.getElementById('sel-system').value;
+  const meta     = CORRIDOR_META[currentCorridor];
+
+  let result;
+  try {
+    let gradeKwh = 0;
+    let regenKwh = 0;
+    try {
+      const routeResp = await fetch(API_BASE + '/route/segments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({ corridor_key: currentCorridor, cruise_speed_kmh: speedKmh })
+      });
+      if (routeResp.ok) {
+        const routeData = await routeResp.json();
+        gradeKwh = routeData.grade_energy_kwh || 0;
+        regenKwh = routeData.regen_grade_kwh || 0;
+      }
+    } catch(e) { console.warn("Failed to fetch route segments", e); }
+
+    const resp = await fetch(API_BASE + '/energy/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        total_distance_m: meta.km * 1000,
+        cruise_speed_kmh: speedKmh,
+        n_intermediate_stops: stops,
+        wind_speed_mps: wind,
+        occupancy_fraction: occ,
+        avg_temp_c: SEASON_TEMP[season],
+        avg_altitude_m: 300,
+        grade_energy_kwh: gradeKwh,
+        regen_grade_kwh: regenKwh
+      }),
+    });
+    result = await resp.json();
+    result.regen = Math.abs(result.breakdown_kWh.regen_total || 0);
+  } catch {
+    // Fallback to local calculation
+    result = localPhysics(meta.km, speedKmh, stops, wind, occ, season, system);
+  }
+
+  currentResult = { ...result, corridor: meta.name, speed_kmh: speedKmh, stops, wind, occ, season };
+  renderResults(result, meta);
+
+  btn.textContent = '⟶ Run Physics Model';
+  btn.classList.remove('loading');
+}
+
+// ── RENDER ───────────────────────────────────────────────────
+function renderResults(result, meta) {
+  document.getElementById('m-total').textContent    = Math.round(result.total_kWh).toLocaleString();
+  document.getElementById('m-specific').textContent = result.kWh_per_km.toFixed(1);
+  document.getElementById('m-regen').textContent    = Math.round(result.regen || Math.abs(result.breakdown_kWh?.regen_total || 0)).toLocaleString();
+  document.getElementById('m-dist').textContent     = (result.distance_km || meta.km).toFixed(0);
+  document.getElementById('subtitle').textContent   = meta.name + ' — physics model result';
+
+  renderBreakdown(result.breakdown_kWh, result.total_kWh);
+  renderDonut(result.breakdown_kWh);
+  renderSpeedChart();
+}
+
+function renderBreakdown(b, total) {
+  const items = [
+    { label: 'Acceleration KE', key: 'acceleration_ke', color: '#8b5cf6' },
+    { label: 'Aerodynamic drag', key: 'aero_drag',       color: '#3b82f6' },
+    { label: 'Eddy current drag', key: 'eddy_drag',      color: '#06b6d4' },
+    { label: 'Hotel + cryo',     key: 'hotel_base',      color: '#64748b' },
+    { label: 'Grade work',       key: 'grade',           color: '#f59e0b' },
+    { label: 'Regen recovered',  key: 'regen_total',     color: '#10b981', neg: true },
+  ];
+  const maxVal = Math.max(...items.filter(i => !i.neg).map(i => Math.abs(b[i.key] || 0)));
+  const html = `<table class="breakdown-table">
+    ${items.map(item => {
+      const val = b[item.key] || 0;
+      const abs = Math.abs(val);
+      const pct = total > 0 ? (abs / total * 100).toFixed(1) : 0;
+      const w = maxVal > 0 ? (abs / maxVal * 100).toFixed(1) : 0;
+      return `<tr>
+        <td>
+          ${item.label}
+          <div class="bar-bg"><div class="bar-fg ${item.neg ? 'neg' : ''}" style="width:${w}%;background:${item.color}"></div></div>
+        </td>
+        <td style="color:var(--text3);font-size:12px">${pct}%</td>
+        <td>${item.neg ? '−' : ''}${Math.round(abs).toLocaleString()} kWh</td>
+      </tr>`;
+    }).join('')}
+  </table>`;
+  document.getElementById('breakdown-body').innerHTML = html;
+}
+
+function renderDonut(b) {
+  const labels = ['Accel KE', 'Aero', 'Eddy', 'Hotel/cryo', 'Grade'];
+  const keys   = ['acceleration_ke', 'aero_drag', 'eddy_drag', 'hotel_base', 'grade'];
+  const colors = ['#8b5cf6', '#3b82f6', '#06b6d4', '#64748b', '#f59e0b'];
+  const data   = keys.map(k => Math.max(b[k] || 0, 0));
+
+  if (donutChart) donutChart.destroy();
+  donutChart = new Chart(document.getElementById('donut-chart'), {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{ data, backgroundColor: colors, borderWidth: 2, borderColor: '#111827', hoverOffset: 6 }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '65%',
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${Math.round(ctx.parsed).toLocaleString()} kWh` } }
+      },
+    },
+  });
+}
+
+function renderSpeedChart() {
+  const stops = +document.getElementById('sl-stops').value;
+  const wind  = +document.getElementById('sl-wind').value;
+  const occ   = +document.getElementById('sl-occ').value / 100;
+  const season = document.getElementById('sel-season').value;
+  const system = document.getElementById('sel-system').value;
+  const meta   = CORRIDOR_META[currentCorridor];
+
+  const speeds = [300, 350, 400, 450, 500, 550, 600];
+  const vals   = speeds.map(s => {
+    const r = localPhysics(meta.km, s, stops, wind, occ, season, system);
+    return +r.kWh_per_km.toFixed(1);
+  });
+
+  if (speedChart) speedChart.destroy();
+  speedChart = new Chart(document.getElementById('speed-chart'), {
+    type: 'line',
+    data: {
+      labels: speeds.map(s => s + ' km/h'),
+      datasets: [{
+        label: 'kWh/km',
+        data: vals,
+        borderColor: '#06b6d4',
+        backgroundColor: 'rgba(6,182,212,0.1)',
+        fill: true,
+        tension: 0.4,
+        pointBackgroundColor: '#06b6d4',
+        pointRadius: 4,
+        pointHoverRadius: 6,
+      }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.parsed.y} kWh/km` } }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', font: { family: 'Space Mono', size: 10 } } },
+        y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', font: { family: 'Space Mono', size: 10 } } },
+      },
+    },
+  });
+}
+
+// ── CHAT ─────────────────────────────────────────────────────
+async function sendChat() {
+  const input = document.getElementById('chat-input');
+  const msg   = input.value.trim();
+  if (!msg) return;
+
+  appendMessage('user', msg);
+  input.value = '';
+
+  const btn = document.getElementById('chat-send');
+  btn.disabled = true;
+  btn.textContent = '…';
+
+  const typingEl = appendTyping();
+
+  const context = currentResult ? {
+    corridor:     currentResult.corridor,
+    distance_km:  currentResult.distance_km || CORRIDOR_META[currentCorridor].km,
+    speed_kmh:    currentResult.speed_kmh,
+    total_kWh:    Math.round(currentResult.total_kWh),
+    kWh_per_km:   currentResult.kWh_per_km?.toFixed(1),
+    n_stops:      currentResult.stops,
+    occupancy_pct: Math.round((currentResult.occ || 0.7) * 100),
+    wind_mps:     currentResult.wind,
+    season:       currentResult.season,
+    breakdown:    currentResult.breakdown_kWh,
+  } : null;
+
+  try {
+    const resp = await fetch(API_BASE + '/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(30000),
+      body: JSON.stringify({ message: msg, context }),
+    });
+    const data = await resp.json();
+    typingEl.remove();
+    appendMessage('assistant', data.reply || data.detail || 'No response');
+  } catch (e) {
+    typingEl.remove();
+    appendMessage('assistant', 'Could not reach the API. Make sure the server is running at localhost:8000 and ANTHROPIC_API_KEY is set.');
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'SEND →';
+}
+
+function appendMessage(role, text) {
+  const box = document.getElementById('chat-messages');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.innerHTML = `<div class="msg-label">${role.toUpperCase()}</div><div class="msg-bubble">${text.replace(/\n/g,'<br>')}</div>`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+
+function appendTyping() {
+  const box = document.getElementById('chat-messages');
+  const div = document.createElement('div');
+  div.className = 'msg assistant';
+  div.innerHTML = `<div class="msg-label">ASSISTANT</div><div class="typing"><span></span><span></span><span></span></div>`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+
+// Auto-run speed chart on load
+renderSpeedChart();
+</script>
+</body>
+</html>
